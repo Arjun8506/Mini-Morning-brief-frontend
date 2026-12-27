@@ -3,7 +3,7 @@ import axios from "axios";
 export const AUTH_KEY = "morning-brief-auth";
 
 export const api = axios.create({
-  baseURL: process.env.NEXT_PUBLIC_API_URL || "http://localhost:4000/api",
+  baseURL: "https://mini-morning-brief-backend.vercel.app/api",
   withCredentials: true,
 });
 
