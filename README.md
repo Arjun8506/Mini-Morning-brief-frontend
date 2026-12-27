@@ -1,36 +1,58 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Mini Morning Brief
 
-## Getting Started
+A small full-stack app. You sign up, add stocks to a watchlist, and it shows a short, **fact-only** brief for each stock: price, day change, volume, flags, and one plain sentence. It never says buy, sell or hold.
 
-First, run the development server:
+The project has two folders: `backend/` (API) and `frontend/` (website). This README is the same in both.
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+## What it does
+1. Loads sample end-of-day price data (CSV) into PostgreSQL.
+2. Calculates facts for each watched stock: close, day change %, volume ratio, 20-day high and low.
+3. Raises flags from written rules:
+   - **Large move** (critical): day change of 5% or more
+   - **Notable move** (caution): 2% to under 5%
+   - **Volume spike** (caution): volume is 2x the 20-day average or more
+   - **New 20-day high / low** (info)
+4. Shows one card per stock, sorted by most serious flag first. A stock with fewer than 21 trading days shows "Not enough history".
+
+## Tech used
+| Part | Tools |
+|---|---|
+| Backend | NestJS, TypeScript, `pg` (plain SQL), bcrypt, jsonwebtoken |
+| Database | PostgreSQL (Supabase), SQL migration files |
+| Import job | Node.js script |
+| Frontend | Next.js, React, TypeScript, Redux Toolkit, axios, Tailwind, shadcn/ui |
+| Tests | Vitest |
+| Hosting | Vercel (frontend and backend) |
+
+## Approach
+- **Brief engine = plain functions.** `backend/src/brief/brief.engine.ts` takes price rows and a date and returns the facts, flags and sentence. It has no database code, so it is easy to test. The sentence comes from a template, not AI.
+- **Safe import.** `backend/src/db/import.ts` can run many times without duplicates (`UNIQUE (symbol, date)` + `ON CONFLICT DO NOTHING`).
+- **Bad rows are skipped, not fixed.** Guessing a missing or negative value would put made-up numbers in a factual brief. Each skipped row is logged with its reason. The sample file has 4: a missing volume, a duplicate, a fake date (`2026-13-01`) and impossible prices.
+- **Migrations, not manual tables.** Numbered `.sql` files in `backend/migrations/`, run with `npm run migrate`.
+- **Login.** Email and password; passwords are hashed with bcrypt and login returns a JWT. Each user has their own watchlist.
+- **Validation by hand.** Clear errors: 400 bad input, 401 not logged in, 404 unknown symbol or no data for a date, 409 duplicate.
+
+## API (all under `/api`)
+`POST /auth/signup` · `POST /auth/login` · `GET /instruments` · `GET /watchlist` · `POST /watchlist` · `DELETE /watchlist/:symbol` · `GET /brief?date=YYYY-MM-DD`
+
+## Run it locally
+You need Node.js 22+ and a PostgreSQL database.
 ```
+cd backend
+cp .env.example .env      # fill in the database details and JWT_SECRET
+npm install
+npm run migrate           # create tables
+npm run import-data       # load the CSV
+npm run start:dev         # API on http://localhost:4000/api
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+cd frontend
+cp .env.example .env.local
+npm install
+npm run dev               # website on http://localhost:3000
+```
+Run the tests: `cd backend && npm test`
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
-
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
-
-## Learn More
-
-To learn more about Next.js, take a look at the following resources:
-
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+## Trade-offs and next steps
+- The login token is kept in `localStorage`; an httpOnly cookie would be safer.
+- No Docker file yet; setup is the manual steps above.
+- With more time: API tests, a sector summary, and caching the brief.
